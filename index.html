@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestión de Cobros — Agustín Ribas PT</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link href="https://fonts.googleapis.com/css2?family=Georgia:ital@0;1&family=Barlow:wght@300;400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy: #0d1b2a;
+    --navy-mid: #162538;
+    --navy-card: #14233a;
+    --blue-accent: #2563eb;
+    --blue-bright: #3b82f6;
+    --pale-blue: #dbeafe;
+    --green-accent: #16a34a;
+    --green-light: #4ade80;
+    --amber: #f59e0b;
+    --red: #f87171;
+    --white: #ffffff;
+    --gray-300: #cbd5e1;
+    --gray-500: #64748b;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--navy); font-family:'Barlow',sans-serif; color:var(--white); min-height:100vh; padding:32px 20px 80px; }
+  body::before { content:''; position:fixed; inset:0; background: radial-gradient(ellipse at 15% 0%,rgba(37,99,235,.1) 0%,transparent 55%), radial-gradient(ellipse at 85% 100%,rgba(22,163,74,.06) 0%,transparent 55%); pointer-events:none; z-index:0; }
+  .wrap { position:relative; z-index:1; max-width:1100px; margin:0 auto; }
+
+  /* HEADER */
+  .top { display:flex; align-items:flex-end; justify-content:space-between; margin-bottom:32px; flex-wrap:wrap; gap:16px; }
+  .badge { display:inline-block; background:rgba(37,99,235,.15); border:1px solid rgba(59,130,246,.3); color:var(--blue-bright); font-family:'Barlow Condensed',sans-serif; font-size:11px; font-weight:700; letter-spacing:2.5px; text-transform:uppercase; padding:5px 14px; border-radius:2px; margin-bottom:12px; }
+  h1 { font-family:'Georgia',serif; font-size:32px; font-weight:normal; }
+  h1 span { color:var(--blue-bright); }
+
+  /* BUTTONS */
+  .btn { display:inline-flex; align-items:center; gap:8px; padding:12px 22px; border-radius:8px; font-family:'Barlow',sans-serif; font-size:14px; font-weight:600; cursor:pointer; border:none; transition:all .2s ease; }
+  .btn-primary { background:var(--blue-accent); color:white; box-shadow:0 4px 14px rgba(37,99,235,.35); }
+  .btn-primary:hover { background:#1d4ed8; transform:translateY(-1px); }
+  .btn-primary:disabled { opacity:.6; cursor:not-allowed; transform:none; }
+  .btn-secondary { background:rgba(255,255,255,.07); color:var(--gray-300); border:1px solid rgba(255,255,255,.12); }
+  .btn-secondary:hover { background:rgba(255,255,255,.1); color:white; }
+  .btn svg { width:16px; height:16px; }
+
+  /* STATS */
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:28px; }
+  @media(max-width:720px){ .stats { grid-template-columns:1fr 1fr; } }
+  .stat-card { background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); border-radius:12px; padding:18px 20px; }
+  .stat-card .label { font-size:11px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:var(--gray-500); margin-bottom:8px; }
+  .stat-card .value { font-family:'Georgia',serif; font-size:26px; line-height:1; }
+  .stat-card .sub { font-size:12px; color:var(--gray-500); margin-top:6px; }
+  .stat-card.green .value { color:var(--green-light); }
+  .stat-card.amber .value { color:var(--amber); }
+  .stat-card.red .value { color:var(--red); }
+  .stat-card.blue .value { color:var(--blue-bright); }
+
+  /* FILTERS */
+  .filters { display:flex; gap:8px; margin-bottom:18px; flex-wrap:wrap; align-items:center; }
+  .filter-btn { padding:8px 16px; border-radius:20px; font-size:13px; font-weight:500; cursor:pointer; border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.04); color:var(--gray-300); transition:all .2s; }
+  .filter-btn.active { background:var(--blue-accent); border-color:var(--blue-accent); color:white; }
+  .search-box { margin-left:auto; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-radius:8px; padding:8px 14px; color:white; font-family:'Barlow',sans-serif; font-size:14px; outline:none; width:220px; }
+  .search-box:focus { border-color:var(--blue-accent); }
+  .search-box::placeholder { color:var(--gray-500); }
+
+  /* TABLE */
+  .table-wrap { background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); border-radius:14px; overflow:hidden; }
+  table { width:100%; border-collapse:collapse; }
+  thead th { background:var(--navy-mid); color:var(--pale-blue); font-size:11px; font-weight:700; letter-spacing:.8px; text-transform:uppercase; text-align:left; padding:14px 16px; border-bottom:1px solid rgba(255,255,255,.08); }
+  tbody td { padding:14px 16px; font-size:14px; border-bottom:1px solid rgba(255,255,255,.05); vertical-align:middle; }
+  tbody tr { transition:background .15s; }
+  tbody tr:hover { background:rgba(37,99,235,.06); }
+  tbody tr:nth-child(even) { background:rgba(255,255,255,.015); }
+  tbody tr:nth-child(even):hover { background:rgba(37,99,235,.06); }
+  .client-name { font-weight:600; }
+  .client-meta { font-size:12px; color:var(--gray-500); margin-top:2px; }
+  .monto { font-family:'Barlow Condensed',sans-serif; font-size:17px; font-weight:600; }
+  .status { display:inline-flex; align-items:center; gap:6px; padding:4px 12px; border-radius:14px; font-size:12px; font-weight:600; }
+  .status::before { content:''; width:7px; height:7px; border-radius:50%; }
+  .status.pagado { background:rgba(22,163,74,.15); color:var(--green-light); }
+  .status.pagado::before { background:var(--green-light); }
+  .status.pendiente { background:rgba(245,158,11,.15); color:var(--amber); }
+  .status.pendiente::before { background:var(--amber); }
+  .status.vencido { background:rgba(248,113,113,.15); color:var(--red); }
+  .status.vencido::before { background:var(--red); }
+  .metodo-tag { font-size:12px; color:var(--gray-300); background:rgba(255,255,255,.06); padding:3px 10px; border-radius:6px; }
+  .venc-cell { font-size:13px; }
+  .venc-cell .dias { font-size:11px; margin-top:2px; }
+  .dias.soon { color:var(--amber); }
+  .dias.over { color:var(--red); }
+  .dias.ok { color:var(--gray-500); }
+  .row-actions { display:flex; gap:6px; justify-content:flex-end; }
+  .icon-btn { width:30px; height:30px; border-radius:6px; border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.04); color:var(--gray-300); cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all .15s; }
+  .icon-btn:hover { background:var(--blue-accent); color:white; border-color:var(--blue-accent); }
+  .icon-btn.del:hover { background:var(--red); border-color:var(--red); }
+  .icon-btn svg { width:14px; height:14px; }
+  .empty { text-align:center; padding:60px 20px; color:var(--gray-500); }
+  .empty .big { font-size:40px; margin-bottom:12px; }
+
+  /* MODAL */
+  .modal-overlay { display:none; position:fixed; inset:0; background:rgba(5,10,18,.75); backdrop-filter:blur(4px); z-index:100; align-items:center; justify-content:center; padding:20px; }
+  .modal-overlay.open { display:flex; }
+  .modal { background:var(--navy-card); border:1px solid rgba(255,255,255,.1); border-radius:16px; padding:28px; width:100%; max-width:480px; max-height:90vh; overflow-y:auto; animation:modalIn .25s ease; }
+  @keyframes modalIn { from{opacity:0;transform:scale(.96) translateY(10px)} to{opacity:1;transform:none} }
+  .modal h2 { font-family:'Georgia',serif; font-size:22px; font-weight:normal; margin-bottom:20px; }
+  .field { display:flex; flex-direction:column; gap:6px; margin-bottom:16px; }
+  .field label { font-size:12px; font-weight:600; letter-spacing:.6px; text-transform:uppercase; color:var(--blue-bright); }
+  .field input,.field select { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-radius:8px; padding:11px 14px; color:white; font-family:'Barlow',sans-serif; font-size:14px; outline:none; }
+  .field input:focus,.field select:focus { border-color:var(--blue-accent); }
+  .field select option { background:var(--navy-mid); }
+  .field-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .modal-actions { display:flex; gap:10px; margin-top:24px; }
+  .modal-actions .btn { flex:1; justify-content:center; }
+
+  /* TOAST */
+  .toast { position:fixed; bottom:24px; right:24px; background:var(--navy-mid); border:1px solid rgba(255,255,255,.12); border-radius:10px; padding:12px 18px; font-size:14px; color:white; z-index:200; animation:toastIn .3s ease; box-shadow:0 8px 24px rgba(0,0,0,.4); }
+  .toast.success { border-color:var(--green-accent); }
+  .toast.error { border-color:var(--red); }
+  @keyframes toastIn { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:none} }
+
+  .footer-note { text-align:center; margin-top:24px; font-size:12px; color:var(--gray-500); }
+  @media(max-width:720px){ .hide-mobile{display:none} .search-box{width:100%;margin-left:0} }
+  @keyframes spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <div>
+      <div class="badge">Agustín Ribas · Personal Trainer IFBB</div>
+      <h1>Gestión de <span>Cobros</span></h1>
+    </div>
+    <button class="btn btn-primary" onclick="openModal()">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3v10M3 8h10"/></svg>
+      Nuevo alumno
+    </button>
+  </div>
+
+  <div class="stats" id="stats">
+    <div class="stat-card blue"><div class="label">Alumnos activos</div><div class="value">—</div></div>
+    <div class="stat-card green"><div class="label">Cobrado este mes</div><div class="value">—</div></div>
+    <div class="stat-card amber"><div class="label">Por cobrar</div><div class="value">—</div></div>
+    <div class="stat-card red"><div class="label">Vencidos</div><div class="value">—</div></div>
+  </div>
+
+  <div class="filters">
+    <button class="filter-btn active" data-filter="todos" onclick="setFilter('todos')">Todos</button>
+    <button class="filter-btn" data-filter="pagado" onclick="setFilter('pagado')">Pagados</button>
+    <button class="filter-btn" data-filter="pendiente" onclick="setFilter('pendiente')">Pendientes</button>
+    <button class="filter-btn" data-filter="vencido" onclick="setFilter('vencido')">Vencidos</button>
+    <input type="text" class="search-box" id="search" placeholder="Buscar alumno..." oninput="render()">
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Alumno</th>
+          <th class="hide-mobile">Monto cuota</th>
+          <th>Estado</th>
+          <th class="hide-mobile">Método</th>
+          <th>Próx. vencimiento</th>
+          <th style="text-align:right">Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        <tr><td colspan="6"><div class="empty"><div class="big">⏳</div>Cargando alumnos...</div></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="footer-note">Datos guardados en Supabase · Sincronizados en tiempo real</div>
+</div>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal">
+    <h2 id="modal-title">Nuevo alumno</h2>
+    <input type="hidden" id="edit-id">
+
+    <div class="field">
+      <label>Nombre del alumno</label>
+      <input type="text" id="m-nombre" placeholder="Nombre y apellido">
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Cuota mensual ($)</label>
+        <input type="number" id="m-monto" placeholder="130000" step="1000">
+      </div>
+      <div class="field">
+        <label>Frecuencia semanal</label>
+        <select id="m-frecuencia">
+          <option value="2">2 veces/semana</option>
+          <option value="3" selected>3 veces/semana</option>
+          <option value="4">4 veces/semana</option>
+          <option value="5">5 veces/semana</option>
+        </select>
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Día de cobro mensual</label>
+        <input type="number" id="m-dia-cobro" placeholder="1" min="1" max="31" value="1">
+      </div>
+      <div class="field">
+        <label>Estado actual</label>
+        <select id="m-estado">
+          <option value="pagado">Pagado</option>
+          <option value="pendiente" selected>Pendiente</option>
+          <option value="vencido">Vencido</option>
+        </select>
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Método de pago</label>
+        <select id="m-metodo">
+          <option value="Efectivo">Efectivo</option>
+          <option value="Transferencia">Transferencia</option>
+          <option value="Mercado Pago">Mercado Pago</option>
+          <option value="Débito/Crédito">Débito/Crédito</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Último cobro</label>
+        <input type="date" id="m-ultimo-cobro">
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-primary" id="save-btn" onclick="saveClient()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://nawrvrjbrjyxnmmpewru.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5hd3J2cmpicmp5eG5tbXBld3J1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEzNzE0NDcsImV4cCI6MjA5Njk0NzQ0N30.ZXcWNKnJn6X1ICukCPHTR2XE8ORlpqcLcjbA_aLgbh8';
+
+const { createClient } = supabase;
+const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let clients = [];
+let activeFilter = 'todos';
+
+// ---------- INIT ----------
+async function init() {
+  const { data, error } = await db.from('alumnos').select('*').order('created_at', { ascending: true });
+  if (error) { showToast('Error al cargar datos: ' + error.message, 'error'); return; }
+  clients = data || [];
+  render();
+}
+
+// ---------- HELPERS ----------
+function fmtMoney(n) { return '$' + Number(n).toLocaleString('es-AR'); }
+
+function nextDueDate(diaCobro) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  let due = new Date(today.getFullYear(), today.getMonth(), diaCobro);
+  if (due < today) due = new Date(today.getFullYear(), today.getMonth() + 1, diaCobro);
+  return due;
+}
+
+function daysUntil(date) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  return Math.round((date - today) / (1000*60*60*24));
+}
+
+function fmtDate(d) { return d.toLocaleDateString('es-AR', { day:'2-digit', month:'short' }); }
+
+function showToast(msg, type = 'success') {
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+// ---------- STATS ----------
+function renderStats() {
+  const cobrado = clients.filter(c => c.estado === 'pagado').reduce((s,c) => s + Number(c.monto), 0);
+  const pendiente = clients.filter(c => c.estado !== 'pagado').reduce((s,c) => s + Number(c.monto), 0);
+  const vencidos = clients.filter(c => c.estado === 'vencido').length;
+  document.getElementById('stats').innerHTML = `
+    <div class="stat-card blue"><div class="label">Alumnos activos</div><div class="value">${clients.length}</div><div class="sub">personalizados</div></div>
+    <div class="stat-card green"><div class="label">Cobrado este mes</div><div class="value">${fmtMoney(cobrado)}</div><div class="sub">${clients.filter(c=>c.estado==='pagado').length} pagos confirmados</div></div>
+    <div class="stat-card amber"><div class="label">Por cobrar</div><div class="value">${fmtMoney(pendiente)}</div><div class="sub">${clients.filter(c=>c.estado!=='pagado').length} pendientes</div></div>
+    <div class="stat-card red"><div class="label">Vencidos</div><div class="value">${vencidos}</div><div class="sub">requieren seguimiento</div></div>
+  `;
+}
+
+// ---------- TABLE ----------
+function render() {
+  renderStats();
+  const search = document.getElementById('search').value.toLowerCase();
+  let list = clients.filter(c => {
+    const mf = activeFilter === 'todos' || c.estado === activeFilter;
+    const ms = c.nombre.toLowerCase().includes(search);
+    return mf && ms;
+  }).sort((a,b) => daysUntil(nextDueDate(a.dia_cobro)) - daysUntil(nextDueDate(b.dia_cobro)));
+
+  const tbody = document.getElementById('tbody');
+  if (!list.length) {
+    tbody.innerHTML = `<tr><td colspan="6"><div class="empty"><div class="big">📋</div>${clients.length === 0 ? 'Todavía no cargaste ningún alumno.<br>Tocá "Nuevo alumno" para empezar.' : 'No hay alumnos que coincidan con el filtro.'}</div></td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = list.map(c => {
+    const due = nextDueDate(c.dia_cobro);
+    const dias = daysUntil(due);
+    let dc = 'ok', dt = '';
+    if (c.estado === 'vencido' || dias < 0) { dc='over'; dt=`vencido hace ${Math.abs(dias)}d`; }
+    else if (dias === 0) { dc='soon'; dt='vence hoy'; }
+    else if (dias <= 5) { dc='soon'; dt=`en ${dias} días`; }
+    else { dc='ok'; dt=`en ${dias} días`; }
+
+    return `<tr>
+      <td><div class="client-name">${c.nombre}</div><div class="client-meta">${c.frecuencia}x semana · cobro día ${c.dia_cobro}</div></td>
+      <td class="hide-mobile"><span class="monto">${fmtMoney(c.monto)}</span></td>
+      <td><span class="status ${c.estado}">${c.estado.charAt(0).toUpperCase()+c.estado.slice(1)}</span></td>
+      <td class="hide-mobile"><span class="metodo-tag">${c.metodo}</span></td>
+      <td><div class="venc-cell">${fmtDate(due)}<div class="dias ${dc}">${dt}</div></div></td>
+      <td><div class="row-actions">
+        ${c.estado !== 'pagado' ? `<button class="icon-btn" title="Marcar pagado" onclick="markPaid('${c.id}')"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 8l4 4 8-9"/></svg></button>` : ''}
+        <button class="icon-btn" title="Editar" onclick="editClient('${c.id}')"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 2l3 3-8 8H3v-3z"/></svg></button>
+        <button class="icon-btn del" title="Eliminar" onclick="deleteClient('${c.id}')"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h10M6 4V2h4v2M5 4l1 10h4l1-10"/></svg></button>
+      </div></td>
+    </tr>`;
+  }).join('');
+}
+
+// ---------- FILTERS ----------
+function setFilter(f) {
+  activeFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.filter === f));
+  render();
+}
+
+// ---------- MODAL ----------
+function openModal() {
+  document.getElementById('edit-id').value = '';
+  document.getElementById('modal-title').textContent = 'Nuevo alumno';
+  document.getElementById('m-nombre').value = '';
+  document.getElementById('m-monto').value = '';
+  document.getElementById('m-frecuencia').value = '3';
+  document.getElementById('m-dia-cobro').value = '1';
+  document.getElementById('m-estado').value = 'pendiente';
+  document.getElementById('m-metodo').value = 'Transferencia';
+  document.getElementById('m-ultimo-cobro').value = '';
+  document.getElementById('modal-overlay').classList.add('open');
+}
+
+function closeModal() { document.getElementById('modal-overlay').classList.remove('open'); }
+
+function editClient(id) {
+  const c = clients.find(x => x.id === id);
+  if (!c) return;
+  document.getElementById('edit-id').value = c.id;
+  document.getElementById('modal-title').textContent = 'Editar alumno';
+  document.getElementById('m-nombre').value = c.nombre;
+  document.getElementById('m-monto').value = c.monto;
+  document.getElementById('m-frecuencia').value = c.frecuencia;
+  document.getElementById('m-dia-cobro').value = c.dia_cobro;
+  document.getElementById('m-estado').value = c.estado;
+  document.getElementById('m-metodo').value = c.metodo;
+  document.getElementById('m-ultimo-cobro').value = c.ultimo_cobro || '';
+  document.getElementById('modal-overlay').classList.add('open');
+}
+
+async function saveClient() {
+  const nombre = document.getElementById('m-nombre').value.trim();
+  const monto = document.getElementById('m-monto').value;
+  if (!nombre || !monto) { showToast('Completá nombre y cuota', 'error'); return; }
+
+  const btn = document.getElementById('save-btn');
+  btn.disabled = true; btn.textContent = 'Guardando...';
+
+  const obj = {
+    nombre,
+    monto: Number(monto),
+    frecuencia: document.getElementById('m-frecuencia').value,
+    dia_cobro: Number(document.getElementById('m-dia-cobro').value) || 1,
+    estado: document.getElementById('m-estado').value,
+    metodo: document.getElementById('m-metodo').value,
+    ultimo_cobro: document.getElementById('m-ultimo-cobro').value || null
+  };
+
+  const id = document.getElementById('edit-id').value;
+  let error;
+
+  if (id) {
+    ({ error } = await db.from('alumnos').update(obj).eq('id', id));
+    if (!error) { const idx = clients.findIndex(x=>x.id===id); clients[idx] = {...clients[idx], ...obj}; }
+  } else {
+    const { data, error: e } = await db.from('alumnos').insert(obj).select().single();
+    error = e;
+    if (!error) clients.push(data);
+  }
+
+  btn.disabled = false; btn.textContent = 'Guardar';
+  if (error) { showToast('Error al guardar: ' + error.message, 'error'); return; }
+  showToast(id ? 'Alumno actualizado ✓' : 'Alumno agregado ✓');
+  closeModal(); render();
+}
+
+async function markPaid(id) {
+  const today = new Date().toISOString().split('T')[0];
+  const { error } = await db.from('alumnos').update({ estado: 'pagado', ultimo_cobro: today }).eq('id', id);
+  if (error) { showToast('Error: ' + error.message, 'error'); return; }
+  const c = clients.find(x=>x.id===id);
+  if (c) { c.estado='pagado'; c.ultimo_cobro=today; }
+  showToast('Pago registrado ✓');
+  render();
+}
+
+async function deleteClient(id) {
+  const c = clients.find(x=>x.id===id);
+  if (!c || !confirm(`¿Eliminar a ${c.nombre}?`)) return;
+  const { error } = await db.from('alumnos').delete().eq('id', id);
+  if (error) { showToast('Error al eliminar', 'error'); return; }
+  clients = clients.filter(x=>x.id!==id);
+  showToast('Alumno eliminado');
+  render();
+}
+
+document.getElementById('modal-overlay').addEventListener('click', e => { if (e.target.id==='modal-overlay') closeModal(); });
+
+init();
+</script>
+</body>
+</html>
